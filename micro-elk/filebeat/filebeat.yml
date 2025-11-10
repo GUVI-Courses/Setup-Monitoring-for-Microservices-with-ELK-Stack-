@@ -1,0 +1,43 @@
+filebeat.autodiscover:
+  providers:
+    - type: docker
+      hints.enabled: false
+      templates:
+        - config:
+            - type: container
+              # read docker JSON log files
+              paths:
+                - /var/lib/docker/containers/${data.docker.container.id}/*.log
+              processors:
+                # attach container metadata (name, image, labels…)
+                - add_docker_metadata: ~
+
+                # keep only our app containers (order/payment) – drop others
+                - drop_event:
+                    when:
+                      not:
+                        or:
+                          - contains:
+                              container.name: "order"
+                          - contains:
+                              container.name: "payment"
+
+                # keep only stdout lines (drop stderr noise)
+                - drop_event:
+                    when:
+                      not:
+                        equals:
+                          stream: "stdout"
+
+                # expand JSON from `message` into top-level fields (service, level, etc.)
+                - decode_json_fields:
+                    fields: ["message"]
+                    target: ""
+                    overwrite_keys: true
+                    add_error_key: true
+
+output.logstash:
+  hosts: ["logstash:5044"]
+
+setup.template.enabled: true
+setup.ilm.enabled: false
